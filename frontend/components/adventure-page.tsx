@@ -43,6 +43,7 @@ function AdventureHeader({
             <Link className="text-muted transition-colors hover:text-ink" href="/transactions">Transactions</Link>
             <Link className="text-muted transition-colors hover:text-ink" href="/accounts">Accounts</Link>
             <Link className="text-muted transition-colors hover:text-ink" href="/planning">Planning</Link>
+            <Link className="text-muted transition-colors hover:text-ink" href="/guide">Split guide</Link>
             <Link aria-current="page" className="text-ink" href="/adventure">Adventure</Link>
           </nav>
         )}
@@ -53,12 +54,13 @@ function AdventureHeader({
         </div>
       </div>
       {session && (
-        <nav aria-label="Mobile navigation" className="mx-auto grid max-w-[1320px] grid-cols-5 border-t border-line px-5 sm:px-8 md:hidden">
-          <Link className="flex min-h-12 items-center justify-center px-1 text-xs font-medium text-muted sm:text-sm" href="/">Overview</Link>
-          <Link className="flex min-h-12 items-center justify-center px-1 text-xs font-medium text-muted sm:text-sm" href="/transactions"><span className="sm:hidden">Activity</span><span className="hidden sm:inline">Transactions</span></Link>
-          <Link className="flex min-h-12 items-center justify-center px-1 text-xs font-medium text-muted sm:text-sm" href="/accounts">Accounts</Link>
-          <Link className="flex min-h-12 items-center justify-center px-1 text-xs font-medium text-muted sm:text-sm" href="/planning">Planning</Link>
-          <Link aria-current="page" className="flex min-h-12 items-center justify-center px-1 text-xs font-medium text-ink sm:text-sm" href="/adventure">Adventure</Link>
+        <nav aria-label="Mobile navigation" className="mx-auto grid max-w-[1320px] grid-cols-6 border-t border-line px-2 sm:px-8 md:hidden">
+          <Link className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-muted sm:text-sm" href="/">Overview</Link>
+          <Link className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-muted sm:text-sm" href="/transactions"><span className="sm:hidden">Activity</span><span className="hidden sm:inline">Transactions</span></Link>
+          <Link className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-muted sm:text-sm" href="/accounts">Accounts</Link>
+          <Link className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-muted sm:text-sm" href="/planning">Planning</Link>
+          <Link className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-muted sm:text-sm" href="/guide">Split</Link>
+          <Link aria-current="page" className="flex min-h-12 items-center justify-center px-0.5 text-center text-[10px] font-medium leading-tight text-ink sm:text-sm" href="/adventure">Adventure</Link>
         </nav>
       )}
     </header>
