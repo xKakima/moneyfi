@@ -2,20 +2,12 @@
 
 import { ArrowDownToLine, CreditCard, Leaf, Moon, PiggyBank, RotateCcw, Sparkles, Sun, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, type ChangeEvent } from "react";
+import { useCallback, useState, type ChangeEvent } from "react";
 import { AmountInput } from "@/components/amount-input";
+import { PaycheckBudgetTracker } from "@/components/paycheck-budget-tracker";
 import { useTheme } from "@/components/theme-provider";
 import { currencyOptions, formatCurrency } from "@/lib/currency";
-
-type SplitId = "essentials" | "fun" | "debt" | "save" | "invest";
-
-const defaultSplit: Record<SplitId, number> = {
-  essentials: 55,
-  fun: 5,
-  debt: 10,
-  save: 15,
-  invest: 15,
-};
+import { defaultSplit, getAllocationAmounts, type SplitId, type SplitPercentages } from "@/lib/paycheck-split";
 
 const categories: {
   id: SplitId;
@@ -30,24 +22,6 @@ const categories: {
   { id: "save", label: "Save", description: "Emergency fund and savings goals", icon: PiggyBank, tone: "bg-accent-soft text-accent" },
   { id: "invest", label: "Invest", description: "Long-term investments", icon: TrendingUp, tone: "bg-secondary-soft text-secondary" },
 ];
-
-function getAllocationAmounts(amount: number, currency: string, percentages: Record<SplitId, number>) {
-  const fractionDigits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  const factor = 10 ** fractionDigits;
-  const totalMinorUnits = Math.round(amount * factor);
-  const totalPercentage = Object.values(percentages).reduce((sum, percentage) => sum + percentage, 0);
-  const allocations = categories.map((category, index) => {
-    const exactMinorUnits = totalMinorUnits * percentages[category.id] / 100;
-    return { id: category.id, index, minorUnits: Math.floor(exactMinorUnits), remainder: exactMinorUnits % 1 };
-  });
-  const remainingMinorUnits = Math.round(totalMinorUnits * totalPercentage / 100) - allocations.reduce((sum, allocation) => sum + allocation.minorUnits, 0);
-  const byLargestRemainder = [...allocations].sort((a, b) => b.remainder - a.remainder || a.index - b.index);
-  for (let index = 0; index < remainingMinorUnits; index += 1) {
-    byLargestRemainder[index % byLargestRemainder.length].minorUnits += 1;
-  }
-
-  return Object.fromEntries(allocations.map((allocation) => [allocation.id, allocation.minorUnits / factor])) as Record<SplitId, number>;
-}
 
 function GuideHeader() {
   const { theme, toggleTheme } = useTheme();
@@ -86,7 +60,7 @@ function GuideHeader() {
 export function PaycheckSplitGuide() {
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState("PHP");
-  const [percentages, setPercentages] = useState(defaultSplit);
+  const [percentages, setPercentages] = useState<SplitPercentages>(defaultSplit);
   const parsedAmount = Number(amount.replace(/,/g, ""));
   const validAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
   const fractionDigits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
@@ -96,6 +70,10 @@ export function PaycheckSplitGuide() {
   const unallocatedPercentage = Math.max(0, 100 - totalPercentage);
   const allocations = getAllocationAmounts(validAmount ? normalizedAmount : 0, currency, percentages);
   const unallocatedAmount = validAmount ? Math.max(0, normalizedAmount - Object.values(allocations).reduce((sum, allocation) => sum + allocation, 0)) : 0;
+  const loadTemplate = useCallback((templateCurrency: string, templatePercentages: SplitPercentages) => {
+    setCurrency(templateCurrency);
+    setPercentages(templatePercentages);
+  }, []);
 
   function updatePercentage(id: SplitId, event: ChangeEvent<HTMLInputElement>) {
     const parsedValue = event.currentTarget.value === "" ? 0 : Number(event.currentTarget.value);
@@ -178,6 +156,7 @@ export function PaycheckSplitGuide() {
           </div>
           <p className="mt-5 flex items-start gap-2 text-xs leading-5 text-muted"><ArrowDownToLine className="mt-0.5 shrink-0" size={14} />This is a flexible guide, not financial advice. Adjust the percentages to suit your priorities; anything not assigned stays unallocated.</p>
         </section>
+        <PaycheckBudgetTracker amount={validAmount ? normalizedAmount : null} currency={currency} onLoadTemplate={loadTemplate} percentages={percentages} />
       </main>
     </div>
   );
