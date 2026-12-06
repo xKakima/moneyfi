@@ -21,6 +21,7 @@ type RecurringCashflow = {
   next_due_date: string;
   active: boolean;
 };
+type CreditCardBill = { id: string; name: string | null; amount: number | string; currency: string; due_date: string; paid: boolean };
 type SavingsGoal = {
   id: string;
   name: string;
@@ -52,6 +53,7 @@ export function PlanningWorkspace({
   accounts,
   budgets,
   recurring,
+  creditCardBills,
   savingsGoals,
   monthExpenses,
   monthLabel,
@@ -63,6 +65,7 @@ export function PlanningWorkspace({
   accounts: Account[];
   budgets: CategoryBudget[];
   recurring: RecurringCashflow[];
+  creditCardBills: CreditCardBill[];
   savingsGoals: SavingsGoal[];
   monthExpenses: Expense[];
   monthLabel: string;
@@ -81,6 +84,11 @@ export function PlanningWorkspace({
   const [cashflowCurrency, setCashflowCurrency] = useState("PHP");
   const [cashflowFrequency, setCashflowFrequency] = useState<"weekly" | "monthly" | "yearly">("monthly");
   const [cashflowDate, setCashflowDate] = useState("");
+  const [billId, setBillId] = useState<string | null>(null);
+  const [billName, setBillName] = useState("");
+  const [billAmount, setBillAmount] = useState("");
+  const [billCurrency, setBillCurrency] = useState("PHP");
+  const [billDueDate, setBillDueDate] = useState("");
   const [goalId, setGoalId] = useState<string | null>(null);
   const [goalName, setGoalName] = useState("");
   const [goalTarget, setGoalTarget] = useState("");
@@ -92,16 +100,96 @@ export function PlanningWorkspace({
   const [actionError, setActionError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [updatingCashflowId, setUpdatingCashflowId] = useState<string | null>(null);
+  const [updatingBillId, setUpdatingBillId] = useState<string | null>(null);
   const categories = Array.from(new Set(monthExpenses.map((expense) => expense.category?.trim()).filter((category): category is string => Boolean(category)))).sort();
   const currencies = Array.from(new Set([
     ...currencyOptions.map(([code]) => code),
     ...accounts.map((account) => account.currency),
     ...budgets.map((budget) => budget.currency),
     ...recurring.map((item) => item.currency),
+    ...creditCardBills.map((bill) => bill.currency),
     ...savingsGoals.map((goal) => goal.currency),
     ...monthExpenses.map((expense) => expense.currency),
   ].filter(Boolean))).sort();
   const upcoming = recurring.filter((item) => item.active).sort((left, right) => left.next_due_date.localeCompare(right.next_due_date));
+  const sortedBills = [...creditCardBills].sort((left, right) => Number(left.paid) - Number(right.paid) || left.due_date.localeCompare(right.due_date));
+
+  function resetBillForm() {
+    setBillId(null);
+    setBillName("");
+    setBillAmount("");
+    setBillCurrency("PHP");
+    setBillDueDate("");
+  }
+
+  function editBill(bill: CreditCardBill) {
+    setBillId(bill.id);
+    setBillName(bill.name ?? "");
+    setBillAmount(String(bill.amount));
+    setBillCurrency(bill.currency);
+    setBillDueDate(bill.due_date);
+    setActionError(null);
+  }
+
+  async function saveBill(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = billName.trim();
+    const amount = Number(billAmount.replace(/,/g, ""));
+    if (name.length > 80 || !Number.isFinite(amount) || amount <= 0 || !billDueDate || !isValidCurrencyCode(billCurrency)) {
+      setActionError("Enter a positive amount, valid currency, and due date. Name is optional.");
+      return;
+    }
+
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      const payload = { name: name || null, amount, currency: billCurrency, due_date: billDueDate };
+      const result = billId
+        ? await client.from("credit_card_bills").update(payload).eq("id", billId).eq("user_id", userId)
+        : await client.from("credit_card_bills").insert({ ...payload, user_id: userId });
+      if (result.error) {
+        setActionError(result.error.message);
+        return;
+      }
+      resetBillForm();
+      onChanged();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Unable to save this bill.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function toggleBillPaid(bill: CreditCardBill) {
+    setUpdatingBillId(bill.id);
+    setActionError(null);
+    try {
+      const { error } = await client.from("credit_card_bills").update({ paid: !bill.paid }).eq("id", bill.id).eq("user_id", userId);
+      if (error) setActionError(error.message);
+      else onChanged();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Unable to update this bill.");
+    } finally {
+      setUpdatingBillId(null);
+    }
+  }
+
+  async function deleteBill(bill: CreditCardBill) {
+    setUpdatingBillId(bill.id);
+    setActionError(null);
+    try {
+      const { error } = await client.from("credit_card_bills").delete().eq("id", bill.id).eq("user_id", userId);
+      if (error) setActionError(error.message);
+      else {
+        if (billId === bill.id) resetBillForm();
+        onChanged();
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Unable to delete this bill.");
+    } finally {
+      setUpdatingBillId(null);
+    }
+  }
 
   function resetGoalForm() {
     setGoalId(null);
@@ -427,6 +515,32 @@ export function PlanningWorkspace({
             <button aria-label={`Delete ${budget.category} budget`} className="icon-button size-9 justify-self-end text-secondary" onClick={() => { void deleteBudget(budget.id); }} title="Delete budget" type="button"><Trash2 size={16} /></button>
           </li>;
         })}</ul> : <p className="px-5 py-8 text-center text-sm text-muted">No category budgets yet.</p>}
+      </section>
+
+      <section aria-labelledby="credit-card-bills-title" className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div className="border-b border-line px-5 py-4 sm:px-6"><h2 className="font-display text-[21px] text-ink" id="credit-card-bills-title">Credit card bills</h2><p className="mt-1 text-xs text-muted">Keep track of statement balances and due dates. Marking a bill paid only updates this tracker.</p></div>
+        <form className="grid gap-3 border-b border-line p-5 sm:grid-cols-2 lg:grid-cols-4 sm:px-6" onSubmit={(event) => { void saveBill(event); }}>
+          <label className="block text-sm font-medium text-ink">Name <span className="font-normal text-muted">(optional)</span><input className="mt-1.5 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink" maxLength={80} onChange={(event) => setBillName(event.target.value)} placeholder="Card or statement name" value={billName} /></label>
+          <label className="block text-sm font-medium text-ink" htmlFor="credit-card-bill-amount">Amount<AmountInput className="mt-1.5 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink" id="credit-card-bill-amount" onChange={setBillAmount} required value={billAmount} /></label>
+          <label className="block text-sm font-medium text-ink">Currency<select className="mt-1.5 h-10 w-full rounded-md border border-line bg-canvas px-2 text-sm text-ink" onChange={(event) => setBillCurrency(event.target.value)} value={billCurrency}>{currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
+          <label className="block text-sm font-medium text-ink">Due date<input className="mt-1.5 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm text-ink" onChange={(event) => setBillDueDate(event.target.value)} required type="date" value={billDueDate} /></label>
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
+            {billId && <button className="h-10 rounded-md border border-line px-4 text-sm font-semibold text-ink hover:bg-raised" disabled={submitting} onClick={resetBillForm} type="button">Cancel edit</button>}
+            <button className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-white disabled:opacity-60" disabled={submitting} type="submit"><Plus size={16} />{submitting ? "Saving..." : billId ? "Update bill" : "Add bill"}</button>
+          </div>
+        </form>
+        {sortedBills.length ? <ul className="divide-y divide-line">{sortedBills.map((bill) => {
+          const label = bill.name || "Credit card bill";
+          const status = bill.paid ? "Paid" : bill.due_date < today ? "Overdue" : bill.due_date === today ? "Due today" : "Upcoming";
+          return <li className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:px-6" key={bill.id}>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-semibold text-ink">{label}</p><span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${bill.paid ? "bg-accent-soft text-accent" : status === "Overdue" ? "bg-secondary-soft text-secondary" : "bg-raised text-muted"}`}>{status}</span></div><p className="mt-1 text-xs text-muted">{formatCurrency(Number(bill.amount), bill.currency)} · due {new Date(`${bill.due_date}T12:00:00`).toLocaleDateString()}</p></div>
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              <button aria-label={`Edit ${label}`} className="icon-button size-9" disabled={updatingBillId === bill.id || submitting} onClick={() => editBill(bill)} title="Edit bill" type="button"><Pencil size={16} /></button>
+              <button className="h-9 rounded-md border border-line px-3 text-xs font-semibold text-ink hover:bg-raised disabled:opacity-50" disabled={updatingBillId === bill.id || submitting} onClick={() => { void toggleBillPaid(bill); }} type="button">{updatingBillId === bill.id ? "Updating..." : bill.paid ? "Mark unpaid" : "Mark paid"}</button>
+            </div>
+            <button aria-label={`Delete ${label}`} className="icon-button size-9 justify-self-end text-secondary" disabled={updatingBillId === bill.id || submitting} onClick={() => { void deleteBill(bill); }} title="Delete bill" type="button"><Trash2 size={16} /></button>
+          </li>;
+        })}</ul> : <p className="px-5 py-8 text-center text-sm text-muted">No credit card bills tracked yet.</p>}
       </section>
 
       <section aria-labelledby="cashflow-title" className="overflow-hidden rounded-xl border border-line bg-surface">
